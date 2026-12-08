@@ -26,8 +26,59 @@ int report_cuda_error(cudaError_t err, const char* what) {
     return 1;
 }
 
-# Step 2 - device_upload (not yet solved)
-# TODO: implement
+# Step 2 - device_upload
+#include <cuda_runtime.h>
+#include <iostream>
+#include <string>
+
+float* device_upload(const float* host, int n) {
+    // 1. Allocate memory to GPU
+    float *device = nullptr;
+    size_t bytes = n * sizeof(float);
+    cudaError_t err = cudaMalloc(&device, bytes);
+
+    // 1.1 Call the error function
+    int error_code = report_cuda_error(err, "Allocating Memory");
+    if (error_code == 1) return {};
+
+    // 2. Copy the host array into device
+    err = cudaMemcpy(device, host, bytes, cudaMemcpyHostToDevice);
+
+    // 2.1 Call the error function
+    error_code = report_cuda_error(err, "Copying Memory");
+    if (error_code == 1) return {};
+
+    return device;
+}
+
+int* device_upload(const int* host, int n) {
+    // 1. Allocate memory to GPU
+    int *device = nullptr;
+    size_t bytes = n * sizeof(int);
+    cudaError_t err = cudaMalloc(&device, bytes);
+
+    // 1.1 Call the error function
+    int error_code = report_cuda_error(err, "Allocating Memory");
+    if (error_code == 1) return {};
+
+    // 2. Copy the host array into device
+    err = cudaMemcpy(device, host, bytes, cudaMemcpyHostToDevice);
+
+    // 2.1 Call the error function
+    error_code = report_cuda_error(err, "Copying Memory");
+    if (error_code == 1) return {};
+
+    return device;
+}
+
+void device_download(float* host, const float* dev, int n) {
+    size_t bytes = n * sizeof(n);
+    cudaError_t err = cudaMemcpy(host, dev, bytes, cudaMemcpyDeviceToHost);
+
+    // Call the error function
+    int error_code = report_cuda_error(err, "Device Download");
+    if (error_code == 1) return;
+}
 
 # Step 3 - make_spiral (not yet solved)
 # TODO: implement
