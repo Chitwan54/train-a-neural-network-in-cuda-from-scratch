@@ -111,8 +111,88 @@ void make_spiral(float* X, int* y, int points_per_class, int classes, float nois
     return ;
 }
 
-# Step 4 - matmul_kernel (not yet solved)
-# TODO: implement
+# Step 4 - matmul_kernel
+#include <cuda_runtime.h>
+
+__global__ void matmul_kernel(const float* A, const float* B, float* C, int M, int N, int K) {
+    int col = threadIdx.x + blockDim.x * blockIdx.x;
+    int row = threadIdx.y + blockDim.y * blockIdx.y;
+
+    if (row < M && col < N) {
+        float sum = 0.0f;
+        int index = row * N + col;
+        for (int i = 0 ; i < K ; i++) {
+            sum += A[row * K + i] * B[i * N + col];
+        }
+        C[index] = sum;
+    }
+}
+
+void launch_matmul(const float* A, const float* B, float* C, int M, int N, int K) {
+    // Allocate GPU Memory
+    size_t bytes_A = M * K * sizeof(float), bytes_B = K * N * sizeof(float), bytes_C = M * N * sizeof(float);
+    float *d_A = nullptr, *d_B = nullptr, *d_C = nullptr;
+    cudaError_t err = cudaMalloc(&d_A, bytes_A);
+    if (err != cudaSuccess) return;
+    err = cudaMalloc(&d_B, bytes_B);
+    if (err != cudaSuccess) {
+        cudaFree(d_A);
+        return;
+    }
+    err = cudaMalloc(&d_C, bytes_C);
+    if (err != cudaSuccess) {
+        cudaFree(d_A);
+        cudaFree(d_B);
+        return;
+    }
+
+    // Copy A and B to d_A and d_B on device
+    err = cudaMemcpy(d_A, A, bytes_A, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        cudaFree(d_A);
+        cudaFree(d_B);
+        cudaFree(d_C);
+        return;
+    }
+    err = cudaMemcpy(d_B, B, bytes_B, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        cudaFree(d_A);
+        cudaFree(d_B);
+        cudaFree(d_C);
+        return;
+    }
+
+    // Launch the kernel
+    dim3 blockSize(16, 16);
+    dim3 gridSize(N + blockSize.x - 1 / blockSize.x, M + blockSize.y - 1 / blockSize.y);
+    matmul_kernel<<<gridSize, blockSize>>>(d_A, d_B, d_C, M, N, K);
+
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        cudaFree(d_A);
+        cudaFree(d_B);
+        cudaFree(d_C);
+        return;
+    }
+
+    // Copy the output back to CPU (host)
+    cudaMemcpy(C, d_C, bytes_C, cudaMemcpyDeviceToHost);
+
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        cudaFree(d_A);
+        cudaFree(d_B);
+        cudaFree(d_C);
+        return;
+    }
+
+    // Free Cuda Memory
+    cudaFree(d_A);
+    cudaFree(d_B);
+    cudaFree(d_C);
+
+    return;
+}
 
 # Step 5 - add_bias_kernel (not yet solved)
 # TODO: implement
