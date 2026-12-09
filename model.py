@@ -294,8 +294,59 @@ void launch_relu(float* Z, int n) {
     cudaFree(d_Z);
 }
 
-# Step 7 - softmax_rows_kernel (not yet solved)
-# TODO: implement
+# Step 7 - softmax_rows_kernel
+#include <cuda_runtime.h>
+#include <math.h>
+
+__global__ void softmax_rows_kernel(const float* logits, float* probs, int rows, int cols) {
+    int r = threadIdx.x + blockDim.x * blockIdx.x;
+    if (r >= rows) return;
+
+    const float* row_in = logits + r * cols;
+    float* row_out = probs + r * cols;
+
+    // 1. Max for numerical stability
+    float max_val = row_in[0];
+    for (int c = 1; c < cols; c++) {
+        max_val = fmaxf(max_val, row_in[c]);
+    }
+
+    // 2. Exp and sum
+    float sum = 0.0f;
+    for (int c = 0; c < cols; c++) {
+        float val = expf(row_in[c] - max_val);
+        row_out[c] = val;
+        sum += val;
+    }
+
+    // 3. Normalize
+    for (int c = 0; c < cols; c++) {
+        row_out[c] /= sum;
+    }
+}
+
+void launch_softmax_rows(const float* logits, float* probs, int rows, int cols) {
+    if (rows <= 0 || cols <= 0) return;
+
+    size_t bytes = (size_t)rows * cols * sizeof(float);
+    float *d_logits = nullptr, *d_probs = nullptr;
+
+    if (cudaMalloc(&d_logits, bytes) != cudaSuccess) return;
+    if (cudaMalloc(&d_probs, bytes) != cudaSuccess) { cudaFree(d_logits); return; }
+
+    cudaMemcpy(d_logits, logits, bytes, cudaMemcpyHostToDevice);
+
+    int blockSize = 128;
+    int gridSize = (rows + blockSize - 1) / blockSize;
+    softmax_rows_kernel<<<gridSize, blockSize>>>(d_logits, d_probs, rows, cols);
+
+    if (cudaGetLastError() == cudaSuccess && cudaDeviceSynchronize() == cudaSuccess) {
+        cudaMemcpy(probs, d_probs, bytes, cudaMemcpyDeviceToHost);
+    }
+
+    cudaFree(d_logits);
+    cudaFree(d_probs);
+}
 
 # Step 8 - cross_entropy_kernel (not yet solved)
 # TODO: implement
