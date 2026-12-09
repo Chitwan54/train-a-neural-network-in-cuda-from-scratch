@@ -262,8 +262,37 @@ void launch_add_bias(float* Z, const float* b, int rows, int cols) {
     return;
 }
 
-# Step 6 - relu_kernel (not yet solved)
-# TODO: implement
+# Step 6 - relu_kernel
+#include <cuda_runtime.h>
+
+__global__ void relu_kernel(float* Z, int n) {
+    int i = threadIdx.x + blockDim.x * blockIdx.x;
+
+    if (i < n) { 
+        Z[i] = max(0.0f, Z[i]);
+    }
+}
+
+void launch_relu(float* Z, int n) {
+    // 1. Allocate GPU Memory
+    size_t bytes = n * sizeof(float);
+    float *d_Z = nullptr;
+    cudaMalloc(&d_Z, bytes);
+
+    //2. Copy Memory
+    cudaMemcpy(d_Z, Z, bytes, cudaMemcpyHostToDevice);
+
+    //3. Launch Kernel
+    int threadSize = 256;
+    int blockSize = (n + threadSize - 1) / threadSize;
+    relu_kernel<<<blockSize, threadSize>>>(d_Z, n);
+
+    //4. Copy Output back to memory
+    cudaMemcpy(Z, d_Z, bytes, cudaMemcpyDeviceToHost);
+
+    //5. Free the memory
+    cudaFree(d_Z);
+}
 
 # Step 7 - softmax_rows_kernel (not yet solved)
 # TODO: implement
