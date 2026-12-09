@@ -194,8 +194,73 @@ void launch_matmul(const float* A, const float* B, float* C, int M, int N, int K
     return;
 }
 
-# Step 5 - add_bias_kernel (not yet solved)
-# TODO: implement
+# Step 5 - add_bias_kernel
+#include <cuda_runtime.h>
+
+__global__ void add_bias_kernel(float* Z, const float* b, int rows, int cols) {
+    // 1. Compute indexes
+    int row = threadIdx.y + blockDim.y * blockIdx.y;
+    int col = threadIdx.x + blockDim.x * blockIdx.x;
+
+    // 2. Write inplace
+    if (row < rows && col < cols) {
+        Z[row * cols + col] = Z[row * cols + col] + b[col];
+    }
+}
+
+void launch_add_bias(float* Z, const float* b, int rows, int cols) {
+    // 1. Allocate Memory
+    size_t bytes_Z = rows * cols * sizeof(float), bytes_b = cols * sizeof(float);
+    float *d_Z = nullptr, *d_b = nullptr;
+
+    cudaError_t err = cudaMalloc(&d_Z, bytes_Z);
+    if (err != cudaSuccess) return;
+    err = cudaMalloc(&d_b, bytes_b);
+    if (err != cudaSuccess) {
+        cudaFree(d_Z);
+        return;
+    }
+
+    // 2. Copy Memory to GPU 
+    err = cudaMemcpy(d_Z, Z, bytes_Z, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        cudaFree(d_Z);
+        cudaFree(d_b);
+        return ;
+    }
+    err = cudaMemcpy(d_b, b, bytes_b, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        cudaFree(d_Z);
+        cudaFree(d_b);
+        return;
+    }
+
+    // 3. Launch the kernel 
+    dim3 blockSize(16, 16);
+    dim3 gridSize((cols + blockSize.x - 1) / blockSize.x, (rows + blockSize.y - 1) / blockSize.y);
+    add_bias_kernel<<<gridSize, blockSize>>>(d_Z, d_b, rows, cols);
+
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        cudaFree(d_Z);
+        cudaFree(d_b);
+        return;
+    }
+
+    // 4. Copy memory back to host
+    cudaMemcpy(Z, d_Z, bytes_Z, cudaMemcpyDeviceToHost);
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        cudaFree(d_Z);
+        cudaFree(d_b);
+        return;
+    }
+
+    cudaFree(d_Z);
+    cudaFree(d_b);
+    
+    return;
+}
 
 # Step 6 - relu_kernel (not yet solved)
 # TODO: implement
