@@ -348,8 +348,103 @@ void launch_softmax_rows(const float* logits, float* probs, int rows, int cols) 
     cudaFree(d_probs);
 }
 
-# Step 8 - cross_entropy_kernel (not yet solved)
-# TODO: implement
+# Step 8 - cross_entropy_kernel
+#include <cmath>
+#include <cuda_runtime.h>
+
+__global__ void cross_entropy_kernel(const float* probs, const int* labels, int rows, int cols, float* total) {
+    __shared__ float sdata[256];
+
+    int r = threadIdx.x + blockDim.x * blockIdx.x;
+    float loss = 0.0f;
+    
+    if (r < rows) {
+        loss = -logf(fmaxf(probs[r * cols + labels[r]], 1e-12f));
+    }
+    sdata[threadIdx.x] = loss;
+    __syncthreads();
+
+    // Shared memory tree reduction
+    for (int s = blockDim.x / 2 ; s > 0; s >>=1) {
+        if (threadIdx.x < s) {
+            sdata[threadIdx.x] += sdata[threadIdx.x + s];
+        }
+        __syncthreads();
+    }
+
+    if (threadIdx.x == 0) {
+        atomicAdd(total, sdata[0]);
+    }
+}
+
+float cross_entropy_loss(const float* probs, const int* labels, int rows, int cols) {
+    float *d_probs = nullptr;
+    int *d_labels = nullptr; 
+    float *d_total = nullptr;
+
+    size_t bytes = rows * cols * sizeof(float);
+    size_t label_bytes = rows * sizeof(int);
+
+    // Allocate GPU Memory
+    cudaError_t err = cudaMalloc(&d_probs, bytes);
+    if (err != cudaSuccess) return 0.0f;
+
+    err = cudaMalloc(&d_labels, label_bytes);
+    if (err != cudaSuccess) {
+        cudaFree(d_probs);
+        return 0.0f;
+    }
+    
+    err = cudaMalloc(&d_total, sizeof(float));
+    if (err != cudaSuccess) {
+        cudaFree(d_probs);
+        cudaFree(d_labels);
+        return 0.0f;
+    }
+
+    err = cudaMemset(d_total, 0, sizeof(float));
+    report_cuda_error(err, "Setting total to 0");
+
+    // Copy arrays to GPU memory
+    err = cudaMemcpy(d_probs, probs, bytes, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        cudaFree(d_probs);
+        cudaFree(d_labels);
+        cudaFree(d_total);
+        return 0.0f;
+    }
+    err = cudaMemcpy(d_labels, labels, label_bytes, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+        cudaFree(d_probs);
+        cudaFree(d_labels);
+        cudaFree(d_total);
+        return 0.0f;
+    }
+
+    // Launch the kernel
+    int threadSize = 256;
+    int blockSize = (rows + threadSize - 1) / threadSize;
+
+    cross_entropy_kernel<<<blockSize, threadSize>>>(d_probs, d_labels, rows, cols, d_total);
+
+    err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        cudaFree(d_probs);
+        cudaFree(d_labels);
+        cudaFree(d_total);
+        return 0.0f;
+    }
+
+    // Copy the output back to host memory
+    float total = 0.0f;
+    err = cudaMemcpy(&total, d_total, sizeof(float), cudaMemcpyDeviceToHost);
+    cudaFree(d_probs); cudaFree(d_labels); cudaFree(d_total);
+    if (err != cudaSuccess) {
+        return 0.0f;
+    }
+
+    return total / rows;
+}
 
 # Step 9 - init_mlp (not yet solved)
 # TODO: implement
