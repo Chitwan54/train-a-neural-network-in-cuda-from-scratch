@@ -495,8 +495,56 @@ void free_mlp(MLP& m) {
     m.W1 = nullptr, m.W2 = nullptr, m.b1 = nullptr, m.b2 = nullptr;
 }
 
-# Step 10 - alloc_workspace (not yet solved)
-# TODO: implement
+# Step 10 - alloc_workspace
+#include <cuda_runtime.h>
+
+struct Workspace {
+    int batch;
+    float *H, *P;                    // forward: hidden activations, probabilities
+    float *dZ2, *dH;                 // backward: gradients w.r.t. logits and hidden
+    float *dW1, *db1, *dW2, *db2;    // parameter gradients
+};
+
+Workspace alloc_workspace(const MLP& m, int batch) {
+    Workspace w = {batch, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+
+    size_t H_bytes   = (size_t)batch * m.hidden * sizeof(float);
+    size_t P_bytes   = (size_t)batch * m.out_dim * sizeof(float);
+    size_t dW1_bytes = (size_t)m.in_dim * m.hidden * sizeof(float);
+    size_t dW2_bytes = (size_t)m.hidden * m.out_dim * sizeof(float);
+    size_t db1_bytes = (size_t)m.hidden * sizeof(float);
+    size_t db2_bytes = (size_t)m.out_dim * sizeof(float);
+
+    auto alloc_zero = [](float** ptr, size_t bytes, const char* name) {
+        if (report_cuda_error(cudaMalloc(ptr, bytes), name) == 0) {
+            report_cuda_error(cudaMemset(*ptr, 0, bytes), name);
+        }
+    };
+
+    alloc_zero(&w.H,   H_bytes,   "H");
+    alloc_zero(&w.dH,  H_bytes,   "dH");
+    alloc_zero(&w.P,   P_bytes,   "P");
+    alloc_zero(&w.dZ2, P_bytes,   "dZ2");
+    alloc_zero(&w.dW1, dW1_bytes, "dW1");
+    alloc_zero(&w.dW2, dW2_bytes, "dW2");
+    alloc_zero(&w.db1, db1_bytes, "db1");
+    alloc_zero(&w.db2, db2_bytes, "db2");
+
+    return w;
+}
+
+void free_workspace(Workspace& w) {
+    cudaFree(w.H);
+    cudaFree(w.P);
+    cudaFree(w.dZ2);
+    cudaFree(w.dH);
+    cudaFree(w.dW1);
+    cudaFree(w.db1);
+    cudaFree(w.dW2);
+    cudaFree(w.db2);
+
+    w.H = w.P = w.dZ2 = w.dH = w.dW1 = w.db1 = w.dW2 = w.db2 = nullptr;
+}
 
 # Step 11 - forward_mlp (not yet solved)
 # TODO: implement
