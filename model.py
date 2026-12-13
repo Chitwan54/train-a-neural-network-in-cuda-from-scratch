@@ -584,8 +584,29 @@ void launch_softmax_ce_grad(const float* P, const int* labels, float* dZ, int ro
     softmax_ce_grad_kernel<<<blocks, threads>>>(P, labels, dZ, rows, cols);
 }
 
-# Step 13 - matmul_tn_kernel (not yet solved)
-# TODO: implement
+# Step 13 - matmul_tn_kernel
+#include <cuda_runtime.h>
+
+__global__ void matmul_tn_kernel(const float* A, const float* D, float* C, int R, int I, int J) {
+    // TODO: C[i][j] = sum_r A[r][i] * D[r][j]; j from x, i from y, guard
+    int col = threadIdx.x + blockDim.x * blockIdx.x;
+    int row = threadIdx.y + blockDim.y * blockIdx.y;
+
+    if (row < I && col < J) {
+        float sum = 0.0f;
+        for (int k = 0 ; k < R ; k++) {
+            sum += A[k * I + row] * D[k * J + col];
+        }
+        C[row * J + col] = sum;
+    }
+    
+}
+
+void launch_matmul_tn(const float* A, const float* D, float* C, int R, int I, int J) {
+    dim3 blockSize(16, 16);
+    dim3 gridSize((J + blockSize.x - 1) / blockSize.x, (I + blockSize.y - 1) / blockSize.y);
+    matmul_tn_kernel<<<gridSize, blockSize>>>(A, D, C, R, I, J);
+}
 
 # Step 14 - matmul_nt_kernel (not yet solved)
 # TODO: implement
