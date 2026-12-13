@@ -697,8 +697,23 @@ void backward_mlp(const MLP& m, const float* X, const int* labels, int batch, Wo
     
 }
 
-# Step 18 - sgd_update_kernel (not yet solved)
-# TODO: implement
+# Step 18 - sgd_update_kernel
+#include <cuda_runtime.h>
+
+__global__ void sgd_update_kernel(float* param, const float* grad, float lr, int n) {
+    // TODO: param[i] -= lr * grad[i]
+    int i = threadIdx.x + blockDim.x * blockIdx.x;
+
+    if (i < n) {
+        param[i] -= lr * grad[i];
+    }
+}
+
+void launch_sgd_update(float* param, const float* grad, float lr, int n) {
+    int threadSize = 256;
+    int blockSize = (n + threadSize - 1) / threadSize;
+    sgd_update_kernel<<<blockSize, threadSize>>>(param, grad, lr, n);
+}
 
 # Step 19 - train_step (not yet solved)
 # TODO: implement
