@@ -757,8 +757,53 @@ float train_mlp(MLP& m, Workspace& w, const float* X, const int* labels, int bat
     return loss;
 }
 
-# Step 21 - accuracy_kernel (not yet solved)
-# TODO: implement
+# Step 21 - accuracy_kernel
+#include <cuda_runtime.h>
+
+__global__ void accuracy_kernel(const float* probs, const int* labels, int rows, int cols, int* correct) {
+    int r = threadIdx.x + blockDim.x * blockIdx.x;
+    if (r >= rows) return;
+
+    const float* row = probs + r * cols;
+    int best = 0;
+    float best_val = row[0];
+    for (int c = 1; c < cols; c++) {
+        if (row[c] > best_val) {
+            best_val = row[c];
+            best = c;
+        }
+    }
+
+    if (best == labels[r]) {
+        atomicAdd(correct, 1);
+    }
+}
+
+float accuracy(const float* probs, const int* labels, int rows, int cols) {
+    if (rows <= 0 || cols <= 0) return 0.0f;
+
+    int* d_correct = nullptr;
+    size_t bytes = sizeof(int);
+    cudaError_t err = cudaMalloc(&d_correct, bytes);
+    if (report_cuda_error(err, "Allocating memory for correct counter")) return 0.0f;
+
+    err = cudaMemset(d_correct, 0, bytes);
+    if (report_cuda_error(err, "Zeroing correct counter")) {
+        cudaFree(d_correct);
+        return 0.0f;
+    }
+
+    int threads = 256;
+    int blocks = (rows + threads - 1) / threads;
+    accuracy_kernel<<<blocks, threads>>>(probs, labels, rows, cols, d_correct);
+
+    int correct = 0;
+    err = cudaMemcpy(&correct, d_correct, bytes, cudaMemcpyDeviceToHost);
+    cudaFree(d_correct);
+    if (report_cuda_error(err, "Copying correct counter to CPU")) return 0.0f;
+
+    return (float)correct / rows;
+}
 
 # Step 22 - time_train_step_ms (not yet solved)
 # TODO: implement
