@@ -636,17 +636,17 @@ void launch_matmul_nt(const float* D, const float* W, float* C, int R, int J, in
 }
 
 # Step 15 - column_sum_kernel
-#include <cuda_runtime.h>
-
 __global__ void column_sum_kernel(const float* D, float* out, int rows, int cols) {
     // TODO: thread c sums column c over all rows
     int c = threadIdx.x + blockDim.x * blockIdx.x;
     
-    float sum = 0.0f;
-    for (int i = 0 ; i < rows ; i++) {
-        sum += D[i * cols + c];
+    if (c < cols) {
+        float sum = 0.0f;
+        for (int i = 0 ; i < rows ; i++) {
+            sum += D[i * cols + c];
+        }
+        out[c] = sum;
     }
-    out[c] = sum;
 }
 
 void launch_column_sum(const float* D, float* out, int rows, int cols) {
@@ -674,8 +674,28 @@ void launch_relu_backward(float* dH, const float* H, int n) {
     relu_backward_kernel<<<blocks, threads>>>(dH, H, n);
 }
 
-# Step 17 - backward_mlp (not yet solved)
-# TODO: implement
+# Step 17 - backward_mlp
+void backward_mlp(const MLP& m, const float* X, const int* labels, int batch, Workspace& w) {
+    // TODO: dZ2; dW2 = H^T dZ2; db2 = colsum(dZ2); dH = dZ2 W2^T; relu mask; dW1 = X^T dH; db1 = colsum(dH)
+    
+    // 1. Update dZ2
+    launch_softmax_ce_grad(w.P, labels, w.dZ2, batch, m.out_dim);
+
+    // 2. Compute the change in W2 and B2
+    launch_matmul_tn(w.H, w.dZ2, w.dW2, batch, m.hidden, m.out_dim);
+    launch_column_sum(w.dZ2, w.db2, batch, m.out_dim);
+
+    // 3. Propogate the error to layer H
+    launch_matmul_nt(w.dZ2, m.W2, w.dH, batch, m.out_dim, m.hidden);
+
+    // 4. Compute the ReLu Mask
+    launch_relu_backward(w.dH, w.H, batch * m.hidden);
+
+    // 5. Compute the change in W1 and B1
+    launch_matmul_tn(X, w.dH, w.dW1, batch, m.in_dim, m.hidden);
+    launch_column_sum(w.dH, w.db1, batch, m.hidden);
+    
+}
 
 # Step 18 - sgd_update_kernel (not yet solved)
 # TODO: implement
