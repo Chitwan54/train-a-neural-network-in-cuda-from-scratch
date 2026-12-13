@@ -608,8 +608,32 @@ void launch_matmul_tn(const float* A, const float* D, float* C, int R, int I, in
     matmul_tn_kernel<<<gridSize, blockSize>>>(A, D, C, R, I, J);
 }
 
-# Step 14 - matmul_nt_kernel (not yet solved)
-# TODO: implement
+# Step 14 - matmul_nt_kernel
+#include <cuda_runtime.h>
+
+__global__ void matmul_nt_kernel(const float* D, const float* W, float* C, int R, int J, int I) {
+    int cols = threadIdx.x + blockDim.x * blockIdx.x;
+    int rows = threadIdx.y + blockDim.y * blockIdx.y;
+
+    // D = R X J ; W = I X J ; 
+    // C = D @ W^T -> (R X J) @ (J X I) -> R X I
+
+    if (rows < R && cols < I) {
+        float sum = 0.0f;
+        for (int k = 0 ; k < J ; k++) {
+            sum += D[rows * J + k] * W[cols * J + k];
+        }
+        C[rows * I + cols] = sum;
+    }
+}
+
+void launch_matmul_nt(const float* D, const float* W, float* C, int R, int J, int I) {
+    // TODO: 16 x 16 blocks covering I columns and R rows
+    dim3 blockSize(16, 16);
+    dim3 gridSize((I + blockSize.x - 1) / blockSize.x, (R + blockSize.y - 1) / blockSize.y);
+    matmul_nt_kernel<<<gridSize, blockSize>>>(D, W, C, R, J, I);
+
+}
 
 # Step 15 - column_sum_kernel (not yet solved)
 # TODO: implement
