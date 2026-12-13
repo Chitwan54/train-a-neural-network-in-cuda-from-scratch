@@ -561,8 +561,28 @@ void forward_mlp(const MLP& m, const float* X, int batch, Workspace& w) {
     launch_softmax_rows(w.dZ2, w.P, batch, m.out_dim);
 }
 
-# Step 12 - softmax_ce_grad_kernel (not yet solved)
-# TODO: implement
+# Step 12 - softmax_ce_grad_kernel
+#include <cuda_runtime.h>
+
+__global__ void softmax_ce_grad_kernel(const float* P, const int* labels, float* dZ, int rows, int cols) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+
+    if (idx < rows * cols) {
+        int r = idx / cols;   // e.g. 5 / 3 = 1
+        int c = idx % cols;   // e.g. 5 % 3 = 2
+        float y_one_hot = (c == labels[r]) ? 1.0f : 0.0f;
+        dZ[idx] = (P[idx] - y_one_hot) / (float)rows;
+    }
+}
+
+void launch_softmax_ce_grad(const float* P, const int* labels, float* dZ, int rows, int cols) {
+    int n = rows * cols;
+    if (n <= 0) return;
+
+    int threads = 256;
+    int blocks = (n + threads - 1) / threads;
+    softmax_ce_grad_kernel<<<blocks, threads>>>(P, labels, dZ, rows, cols);
+}
 
 # Step 13 - matmul_tn_kernel (not yet solved)
 # TODO: implement
