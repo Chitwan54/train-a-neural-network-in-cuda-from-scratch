@@ -635,8 +635,26 @@ void launch_matmul_nt(const float* D, const float* W, float* C, int R, int J, in
 
 }
 
-# Step 15 - column_sum_kernel (not yet solved)
-# TODO: implement
+# Step 15 - column_sum_kernel
+#include <cuda_runtime.h>
+
+__global__ void column_sum_kernel(const float* D, float* out, int rows, int cols) {
+    // TODO: thread c sums column c over all rows
+    int c = threadIdx.x + blockDim.x * blockIdx.x;
+    
+    float sum = 0.0f;
+    for (int i = 0 ; i < rows ; i++) {
+        sum += D[i * cols + c];
+    }
+    out[c] = sum;
+}
+
+void launch_column_sum(const float* D, float* out, int rows, int cols) {
+    // TODO: 128 threads per block, one per column
+    int threadSize = 128;
+    int blockSize = cols + threadSize - 1 / threadSize;
+    column_sum_kernel<<<threadSize, blockSize>>>(D, out, rows, cols);
+}
 
 # Step 16 - relu_backward_kernel (not yet solved)
 # TODO: implement
