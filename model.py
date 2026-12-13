@@ -805,6 +805,30 @@ float accuracy(const float* probs, const int* labels, int rows, int cols) {
     return (float)correct / rows;
 }
 
-# Step 22 - time_train_step_ms (not yet solved)
-# TODO: implement
+# Step 22 - time_train_step_ms
+#include <cuda_runtime.h>
+
+float time_train_step_ms(MLP& m, Workspace& w, const float* X, const int* labels, int batch, float lr, int reps) {
+    cudaEvent_t start, end;
+    cudaEventCreate(&start);
+    cudaEventCreate(&end);
+
+    cudaEventRecord(start);
+    float loss = train_step(m, w, X, labels, batch, lr);
+
+    for (int i = 0; i < reps ; i++) {
+        loss = train_step(m, w, X, labels, batch, lr);
+    }
+
+    cudaEventRecord(end);
+    cudaEventSynchronize(end);
+
+    float milliseconds = 0;
+    cudaEventElapsedTime(&milliseconds, start, end);
+
+    cudaEventDestroy(start);
+    cudaEventDestroy(end);
+
+    return milliseconds / reps;
+}
 
